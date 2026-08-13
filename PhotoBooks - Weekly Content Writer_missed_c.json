@@ -1,0 +1,365 @@
+{
+  "name": "PhotoBooks - Weekly Content Writer",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1,
+                3,
+                5,
+                6
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "cecf2972-a3f7-4a2d-91e9-59e1e1903b61",
+      "name": "Mon/Wed/Fri/Sat 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compute the Monday (yyyy-mm-dd) of the current week to match this week's rows\nconst now = new Date();\nconst dow = now.getDay(); // 0 = Sun ... 6 = Sat\nconst diffToMonday = (dow === 0 ? -6 : 1 - dow);\nconst monday = new Date(now);\nmonday.setDate(now.getDate() + diffToMonday);\nconst y = monday.getFullYear();\nconst m = String(monday.getMonth() + 1).padStart(2, '0');\nconst d = String(monday.getDate()).padStart(2, '0');\nreturn [{ json: { week_of: `${y}-${m}-${d}` } }];"
+      },
+      "id": "9062083f-fdd5-4d45-8128-56b11b5ef46a",
+      "name": "Compute Current Week",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "1FBsRmuXVkeU37x4N8XiWFsTwR2p3rc7X9IjODYtXyu4",
+          "cachedResultName": "Content Calendar"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Sheet1"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "week_of",
+              "lookupValue": "={{ $json.week_of }}"
+            },
+            {
+              "lookupColumn": "status",
+              "lookupValue": "Idea"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "badd3bc1-b80b-43ec-aa5e-5131088e03bc",
+      "name": "Read This Week Ideas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        656,
+        -304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zBzuVDE0jUhPZQnB",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-flash-latest",
+          "cachedResultName": "gemini-flash-latest"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a social media copywriter for this brand:\nPhotoBooks — a service that turns family and individual memories into beautifully printed photo books. Audience: families, parents, couples, and individuals who want to preserve and relive their memories in print.\n\nWrite a ready-to-publish social media post tailored for {{ $json.platform }}.\nTheme: {{ $json.theme }}\nContent idea: {{ $json.content_idea }}\n\nGuidelines: Match the platform's tone and length conventions (X: concise, punchy, <280 chars; LinkedIn: professional and value-driven; Facebook: warm and conversational; Threads: casual and engaging). Include relevant hashtags and a subtle call to action where appropriate. Return ONLY the post text, no explanations or quotation marks."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "maxOutputTokens": 1024,
+          "temperature": 0.8
+        }
+      },
+      "id": "78613be7-fd16-43b8-a796-e62f80727ac9",
+      "name": "Gemini - Write Post",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1216,
+        -80
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "IzMCvA5zuVlqIHrp",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pair the Gemini output with the current row from the loop\nconst row = $('Loop Over Ideas').item.json;\nconst gen = $input.first().json;\nlet text = gen.content ?? gen.text ?? gen.message ?? '';\n// Gemini raw shape nests text under content.parts[0].text\nif (text && typeof text === 'object' && Array.isArray(text.parts)) {\n  text = text.parts.map(p => p && p.text).filter(Boolean).join('');\n}\nif (typeof text !== 'string') text = JSON.stringify(text);\ntext = text.trim();\nreturn [{\n  json: {\n    id: row.id,\n    week_of: row.week_of,\n    platform: row.platform,\n    day: row.day,\n    theme: row.theme,\n    content_idea: row.content_idea,\n    scheduled_date: row.scheduled_date,\n    status: 'Ready to post',\n    final_content: text.trim(),\n  },\n}];"
+      },
+      "id": "a7ca6c07-a655-4f2c-8c8c-1e9178ad2326",
+      "name": "Merge Content With Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "1FBsRmuXVkeU37x4N8XiWFsTwR2p3rc7X9IjODYtXyu4",
+          "cachedResultName": "Content Calendar"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "week_of",
+              "displayName": "week_of",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "day",
+              "displayName": "day",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "theme",
+              "displayName": "theme",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "content_idea",
+              "displayName": "content_idea",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "scheduled_date",
+              "displayName": "scheduled_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "final_content",
+              "displayName": "final_content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a4917785-0dc5-43a6-aa79-9989c74927b6",
+      "name": "Save Draft to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1728,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zBzuVDE0jUhPZQnB",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "7ad04c83-9fa9-429b-83e8-23502932a6d8",
+      "name": "Loop Over Ideas",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1056,
+        80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Mon/Wed/Fri/Sat 08:00": {
+      "main": [
+        [
+          {
+            "node": "Compute Current Week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Current Week": {
+      "main": [
+        [
+          {
+            "node": "Read This Week Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read This Week Ideas": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Write Post": {
+      "main": [
+        [
+          {
+            "node": "Merge Content With Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Content With Row": {
+      "main": [
+        [
+          {
+            "node": "Save Draft to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Draft to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Ideas": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Gemini - Write Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b26a21e2-7786-46f3-a3af-ed6123f7c27e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1c1cca2df72124eae70d20fcc122354cdeea6245762925b4d730769f47b01112"
+  },
+  "nodeGroups": [],
+  "id": "oAASIj8cXKCGzLcS",
+  "tags": []
+}

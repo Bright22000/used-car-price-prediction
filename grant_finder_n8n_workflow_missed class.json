@@ -1,0 +1,462 @@
+{
+  "name": "Automated Grant Scraping, AI Qualification & Email Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                "1"
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "11111111-1111-1111-1111-111111111111",
+      "name": "Weekly Schedule (Mon 8AM)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "business_info",
+              "name": "business_profile",
+              "value": "Company: EcoTech Solutions Inc.\nIndustry: Renewable Energy / CleanTech / Software\nStage: Seed/Early Stage\nLocation: United States & Global\nType: For-Profit Small Business\nFocus: Carbon footprint tracking software, AI for energy efficiency",
+              "type": "string"
+            },
+            {
+              "id": "search_query",
+              "name": "search_query",
+              "value": "small business grants cleantech software startup 2026",
+              "type": "string"
+            },
+            {
+              "id": "recipient_email",
+              "name": "recipient_email",
+              "value": "founder@example.com",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "22222222-2222-2222-2222-222222222222",
+      "name": "Set Config & Profile",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tavily.com/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"api_key\": \"{{ $vars.TAVILY_API_KEY || 'YOUR_TAVILY_API_KEY' }}\",\n  \"query\": \"{{ $json.search_query }}\",\n  \"search_depth\": \"advanced\",\n  \"include_answer\": false,\n  \"max_results\": 10\n}",
+        "options": {}
+      },
+      "id": "33333333-3333-3333-3333-333333333333",
+      "name": "Search Tavily API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Split Tavily results into individual items for downstream processing\nconst results = $input.first().json.results || [];\nreturn results.map(item => ({ json: item }));"
+      },
+      "id": "44444444-4444-4444-4444-444444444444",
+      "name": "Format Search Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "55555555-5555-5555-5555-555555555555",
+      "name": "Loop Through Grants",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1060,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.firecrawl.dev/v1/scrape",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $vars.FIRECRAWL_API_KEY || 'YOUR_FIRECRAWL_API_KEY' }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"url\": \"{{ $json.url }}\",\n  \"formats\": [\"markdown\"]\n}",
+        "options": {}
+      },
+      "id": "66666666-6666-6666-6666-666666666666",
+      "name": "Scrape Grant Webpage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $vars.OPENAI_API_KEY || 'YOUR_OPENAI_API_KEY' }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o\",\n  \"response_format\": { \"type\": \"json_object\" },\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an expert grant evaluator. Evaluate the following scraped web content against the target business profile. Return ONLY a valid JSON object matching the requested schema.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Target Business Profile:\\n{{ $('Set Config & Profile').first().json.business_profile }}\\n\\nScraped Opportunity Webpage:\\nTitle: {{ $('Loop Through Grants').item.json.title }}\\nURL: {{ $('Loop Through Grants').item.json.url }}\\nContent:\\n{{ $json.data.markdown.slice(0, 4000) }}\\n\\nReturn JSON strictly structured as:\\n{\\n  \\\"grant_name\\\": \\\"string\\\",\\n  \\\"provider\\\": \\\"string\\\",\\n  \\\"funding_amount\\\": \\\"string\\\",\\n  \\\"deadline\\\": \\\"string\\\",\\n  \\\"fit_score\\\": number (0-100),\\n  \\\"is_eligible\\\": boolean,\\n  \\\"summary\\\": \\\"string\\\",\\n  \\\"key_requirements\\\": [\\\"string\\\"],\\n  \\\"url\\\": \\\"string\\\"\\n}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "77777777-7777-7777-7777-777777777777",
+      "name": "AI Grant Qualification Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = JSON.parse($input.first().json.choices[0].message.content);\nreturn [{ json: response }];"
+      },
+      "id": "88888888-8888-8888-8888-888888888888",
+      "name": "Parse AI Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "fit_score_condition",
+              "leftValue": "={{ $json.fit_score }}",
+              "rightValue": 60,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "eligibility_condition",
+              "leftValue": "={{ $json.is_eligible }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "99999999-9999-9999-9999-999999999999",
+      "name": "Filter High-Fit Grants",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1940,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "name": "Rate Limit Delay",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Collect all qualified grants from all loop iterations\nconst allQualified = $items(\"Filter High-Fit Grants\", 0, 0);\nreturn allQualified.map(item => ({ json: item.json }));"
+      },
+      "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      "name": "Aggregate Qualified Grants",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        550
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "fileName": "Qualified_Grants_Digest.csv"
+        }
+      },
+      "id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+      "name": "Convert JSON to CSV File",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1280,
+        550
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const qualifiedItems = $items(\"Aggregate Qualified Grants\");\n\nlet tableRows = qualifiedItems.map(item => {\n  const g = item.json;\n  return `\n    <tr style=\"border-bottom: 1px solid #e0e0e0;\">\n      <td style=\"padding: 10px; font-weight: bold;\"><a href=\"${g.url}\" style=\"color: #0066cc;\">${g.grant_name}</a></td>\n      <td style=\"padding: 10px;\">${g.provider || 'N/A'}</td>\n      <td style=\"padding: 10px;\">${g.funding_amount || 'N/A'}</td>\n      <td style=\"padding: 10px;\">${g.deadline || 'N/A'}</td>\n      <td style=\"padding: 10px; text-align: center;\"><span style=\"background-color: #e6f4ea; color: #137333; padding: 4px 8px; border-radius: 12px; font-weight: bold;\">${g.fit_score}/100</span></td>\n      <td style=\"padding: 10px; font-size: 12px; color: #555;\">${g.summary}</td>\n    </tr>\n  `;\n}).join('');\n\nconst emailHtml = `\n  <div style=\"font-family: Arial, sans-serif; max-width: 800px; margin: auto; padding: 20px; border: 1px solid #eee; border-radius: 8px;\">\n    <h2 style=\"color: #1a73e8; border-bottom: 2px solid #1a73e8; padding-bottom: 8px;\">\ud83c\udfaf Weekly Business Grant Digest</h2>\n    <p>Hello,</p>\n    <p>Here are the AI-qualified grant opportunities matching your business profile for this week. An attached CSV file is also included with full details.</p>\n    \n    <table style=\"width: 100%; border-collapse: collapse; margin-top: 20px;\">\n      <thead>\n        <tr style=\"background-color: #f8f9fa; text-align: left;\">\n          <th style=\"padding: 10px; border-bottom: 2px solid #ccc;\">Grant Name</th>\n          <th style=\"padding: 10px; border-bottom: 2px solid #ccc;\">Provider</th>\n          <th style=\"padding: 10px; border-bottom: 2px solid #ccc;\">Amount</th>\n          <th style=\"padding: 10px; border-bottom: 2px solid #ccc;\">Deadline</th>\n          <th style=\"padding: 10px; border-bottom: 2px solid #ccc;\">Fit Score</th>\n          <th style=\"padding: 10px; border-bottom: 2px solid #ccc;\">Summary</th>\n        </tr>\n      </thead>\n      <tbody>\n        ${tableRows.length > 0 ? tableRows : '<tr><td colspan=\"6\" style=\"padding: 15px; text-align: center;\">No high-fit grants found this week.</td></tr>'}\n      </tbody>\n    </table>\n    \n    <p style=\"margin-top: 25px; font-size: 12px; color: #888;\">Generated automatically by your n8n Grant Finder Workflow.</p>\n  </div>\n`;\n\nreturn [{ json: { htmlBody: emailHtml } }];"
+      },
+      "id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
+      "name": "Build HTML Digest Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        550
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Set Config & Profile').first().json.recipient_email }}",
+        "subject": "=[Grant Digest] {{ $('Aggregate Qualified Grants').length }} New Qualified Opportunities Found",
+        "emailType": "html",
+        "message": "={{ $json.htmlBody }}",
+        "options": {
+          "attachmentsBinary": [
+            {
+              "property": "data"
+            }
+          ]
+        }
+      },
+      "id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+      "name": "Send Email Digest via Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1720,
+        550
+      ]
+    }
+  ],
+  "connections": {
+    "Weekly Schedule (Mon 8AM)": {
+      "main": [
+        [
+          {
+            "node": "Set Config & Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config & Profile": {
+      "main": [
+        [
+          {
+            "node": "Search Tavily API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Tavily API": {
+      "main": [
+        [
+          {
+            "node": "Format Search Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Search Results": {
+      "main": [
+        [
+          {
+            "node": "Loop Through Grants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Through Grants": {
+      "main": [
+        [
+          {
+            "node": "Scrape Grant Webpage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aggregate Qualified Grants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Grant Webpage": {
+      "main": [
+        [
+          {
+            "node": "AI Grant Qualification Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Grant Qualification Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output": {
+      "main": [
+        [
+          {
+            "node": "Filter High-Fit Grants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter High-Fit Grants": {
+      "main": [
+        [
+          {
+            "node": "Rate Limit Delay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate Limit Delay": {
+      "main": [
+        [
+          {
+            "node": "Loop Through Grants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Qualified Grants": {
+      "main": [
+        [
+          {
+            "node": "Convert JSON to CSV File",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build HTML Digest Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert JSON to CSV File": {
+      "main": [
+        [
+          {
+            "node": "Send Email Digest via Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build HTML Digest Email": {
+      "main": [
+        [
+          {
+            "node": "Send Email Digest via Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

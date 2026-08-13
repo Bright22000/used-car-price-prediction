@@ -1,0 +1,234 @@
+{
+  "name": "PhotoBooks - Content Calendar Generator",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "f0e40ee3-7dba-418c-b041-db0ffd73d512",
+      "name": "Generate Calendar",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-flash-latest",
+          "cachedResultName": "gemini-flash-latest"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a social media content strategist for this brand:\nPhotoBooks — a service that turns family and individual memories into beautifully printed photo books. Audience: families, parents, couples, and individuals who want to preserve and relive their memories in print.\n\nCreate a one-week social media content calendar. Cover these platforms: X (Twitter), LinkedIn, Facebook, Threads. Cover these posting days: Monday, Wednesday, Friday, Saturday. For EVERY combination of platform and day (16 total), produce one content idea.\n\nReturn ONLY valid JSON in exactly this shape, with no extra commentary:\n{ \"ideas\": [ { \"platform\": \"X (Twitter)\", \"day\": \"Monday\", \"theme\": \"short theme label\", \"content_idea\": \"1-2 sentence description of the post idea tailored to the platform\" } ] }"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {
+          "maxOutputTokens": 4096,
+          "temperature": 0.9
+        }
+      },
+      "id": "16ae2908-9cfa-448d-9271-0d6d6f523ef6",
+      "name": "Gemini - Generate Ideas",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "IzMCvA5zuVlqIHrp",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract the ideas array from the Gemini response (handle a few possible shapes)\nconst item = $input.first().json;\nlet payload = item.content ?? item;\n\n// Gemini can return the JSON either directly, as a string, or nested under\n// content.parts[0].text (raw API shape). Normalize all of these.\nif (payload && typeof payload === 'object' && Array.isArray(payload.parts)) {\n  const textPart = payload.parts.map(p => p && p.text).filter(Boolean).join('');\n  payload = textPart || '';\n}\nif (typeof payload === 'string') {\n  // Strip markdown code fences if present, then parse\n  let cleaned = payload.trim().replace(/^```(?:json)?/i, '').replace(/```$/,'').trim();\n  try { payload = JSON.parse(cleaned); } catch (e) { payload = {}; }\n}\nconst ideas = payload.ideas || payload.Ideas || [];\n\n// Compute the Monday of the current week as the scheduling anchor\nconst now = new Date();\nconst dow = now.getDay(); // 0 = Sun ... 6 = Sat\nconst diffToMonday = (dow === 0 ? -6 : 1 - dow);\nconst monday = new Date(now);\nmonday.setDate(now.getDate() + diffToMonday);\nmonday.setHours(9, 0, 0, 0);\n\nconst dayOffset = { Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3, Friday: 4, Saturday: 5, Sunday: 6 };\n\nfunction fmt(d) {\n  const y = d.getFullYear();\n  const m = String(d.getMonth() + 1).padStart(2, '0');\n  const day = String(d.getDate()).padStart(2, '0');\n  return `${y}-${m}-${day}`;\n}\n\nconst weekTag = fmt(monday);\n\nreturn ideas.map((idea, i) => {\n  const offset = dayOffset[idea.day] ?? 0;\n  const d = new Date(monday);\n  d.setDate(monday.getDate() + offset);\n  return {\n    json: {\n      id: `${weekTag}-${String(i + 1).padStart(2, '0')}`,\n      week_of: weekTag,\n      platform: idea.platform || '',\n      day: idea.day || '',\n      theme: idea.theme || '',\n      content_idea: idea.content_idea || '',\n      scheduled_date: fmt(d),\n      status: 'Idea',\n      final_content: '',\n    },\n  };\n});"
+      },
+      "id": "74097d0e-e1bc-49cc-a059-013ea5c90e9b",
+      "name": "Build Calendar Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "1FBsRmuXVkeU37x4N8XiWFsTwR2p3rc7X9IjODYtXyu4",
+          "cachedResultName": "Content Calendar"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "week_of",
+              "displayName": "week_of",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "day",
+              "displayName": "day",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "theme",
+              "displayName": "theme",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "content_idea",
+              "displayName": "content_idea",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "scheduled_date",
+              "displayName": "scheduled_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "final_content",
+              "displayName": "final_content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "15f0111b-a9f5-4616-b4ec-5f8be794f15b",
+      "name": "Write Calendar to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "zBzuVDE0jUhPZQnB",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Generate Calendar": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Generate Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Generate Ideas": {
+      "main": [
+        [
+          {
+            "node": "Build Calendar Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Calendar Rows": {
+      "main": [
+        [
+          {
+            "node": "Write Calendar to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "f2fa78d0-8477-4937-aaed-a14cd6d04e67",
+  "meta": {
+    "instanceId": "1c1cca2df72124eae70d20fcc122354cdeea6245762925b4d730769f47b01112"
+  },
+  "nodeGroups": [],
+  "id": "hxIyYnub1yd2C0Df",
+  "tags": []
+}

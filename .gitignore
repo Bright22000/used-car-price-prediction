@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pkl
+.env
+.DS_Store
+.vscode/
+builder_photo.jpg

@@ -9,7 +9,7 @@ def load_urls_from_file(path="artifact_urls.json"):
     """Load artifact URLs from artifact_urls.json if it exists."""
     if os.path.exists(path):
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8-sig") as f:
                 return json.load(f)
         except Exception as e:
             print(f"Warning: failed to read {path}: {e}")

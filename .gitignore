@@ -1,0 +1,5 @@
+*.pkl
+__pycache__/
+catboost_info/
+*.log
+*_backup.py

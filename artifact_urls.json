@@ -1,7 +1,7 @@
-﻿{
-    "used_car_feature_columns_with_te.pkl":  "https://github.com/Bright22000/used-car-price-prediction/releases/download/v1.0/used_car_feature_columns_with_te.pkl",
-    "used_car_target_maps.pkl":  "https://github.com/Bright22000/used-car-price-prediction/releases/download/v1.0/used_car_target_maps.pkl",
-    "used_car_dummy_columns.pkl":  "https://github.com/Bright22000/used-car-price-prediction/releases/download/v1.0/used_car_dummy_columns.pkl",
-    "used_car_model_with_te.pkl":  "https://github.com/Bright22000/used-car-price-prediction/releases/download/v1.0/used_car_model_with_te.pkl",
-    "used_car_freq_maps.pkl":  "https://github.com/Bright22000/used-car-price-prediction/releases/download/v1.0/used_car_freq_maps.pkl"
+{
+    "used_car_feature_columns_with_te.pkl":  "https://github.com/Bright22000/used-car-price-prediction/releases/download/v1.1/used_car_feature_columns_with_te.pkl",
+    "used_car_target_maps.pkl":  "https://github.com/Bright22000/used-car-price-prediction/releases/download/v1.1/used_car_target_maps.pkl",
+    "used_car_dummy_columns.pkl":  "https://github.com/Bright22000/used-car-price-prediction/releases/download/v1.1/used_car_dummy_columns.pkl",
+    "used_car_model_with_te.pkl":  "https://github.com/Bright22000/used-car-price-prediction/releases/download/v1.1/used_car_model_with_te.pkl",
+    "used_car_freq_maps.pkl":  "https://github.com/Bright22000/used-car-price-prediction/releases/download/v1.1/used_car_freq_maps.pkl"
 }

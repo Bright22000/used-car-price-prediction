@@ -2,8 +2,10 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import os
-import urllib.parse
 import re
+import json
+import urllib.request
+import urllib.parse
 import joblib
 from datetime import datetime
 from download_artifacts import ensure_artifacts
@@ -104,8 +106,9 @@ try:
     except FileNotFoundError:
         target_maps = {}
 
-except FileNotFoundError:
-    st.error("Model files were not found. Run the save step in your notebook first, then place the saved files in the same folder as this app.")
+except Exception as e:
+    st.error(f"Model loading failed: {type(e).__name__}: {e}")
+    st.exception(e)
     st.stop()
 
 feature_columns = list(dict.fromkeys(feature_columns))
@@ -311,19 +314,54 @@ input_df = build_input_row(
 
 prediction = model.predict(input_df)[0]
 
+
+@st.cache_data(ttl=60 * 60 * 24, show_spinner=False)
+def fetch_unsplash_photo(query: str):
+    """Fetch a real photo URL from the official Unsplash API. Returns None on any failure
+    (missing key, rate limit, no results, network error) so callers can fall back safely."""
+    access_key = st.secrets.get("UNSPLASH_ACCESS_KEY", None) if hasattr(st, "secrets") else None
+    if not access_key:
+        return None
+    try:
+        params = urllib.parse.urlencode({"query": query, "per_page": 1, "orientation": "landscape"})
+        req = urllib.request.Request(
+            f"https://api.unsplash.com/search/photos?{params}",
+            headers={"Authorization": f"Client-ID {access_key}"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        results = data.get("results", [])
+        if not results:
+            return None
+        return results[0]["urls"]["regular"]
+    except Exception:
+        return None
+
+
 with col_right:
-    # display a representative car image if available
+    # display a representative car image: real photo first, then local illustrations as fallback
     def norm_filename(s: str) -> str:
         return "_".join(str(s).lower().strip().split())
 
-    local_img_name = f"car_{norm_filename(brand)}_{norm_filename(model_name)}_{norm_filename(ext_col)}.jpg"
-    if os.path.exists(local_img_name):
-        st.image(local_img_name, width=360)
+    exact_img_name = f"images/car_{norm_filename(brand)}_{norm_filename(model_name)}_{norm_filename(ext_col)}.jpg"
+    brand_img_name = f"images/car_{norm_filename(brand)}.jpg"
+    default_img_name = "images/car_default.jpg"
+
+    remote_photo_url = fetch_unsplash_photo(f"{brand} {model_name} car")
+
+    if remote_photo_url:
+        st.image(remote_photo_url, width=360)
+        st.caption(f"Photo of a {brand} {model_name} (via Unsplash)")
+    elif os.path.exists(exact_img_name):
+        st.image(exact_img_name, width=360)
+    elif os.path.exists(brand_img_name):
+        st.image(brand_img_name, width=360)
+        st.caption(f"Representative {brand} image (live photo unavailable right now)")
+    elif os.path.exists(default_img_name):
+        st.image(default_img_name, width=360)
+        st.caption("Generic vehicle image (live photo unavailable right now)")
     else:
-        # fallback to Unsplash featured search
-        query = urllib.parse.quote_plus(f"{brand} {model_name} {ext_col} car")
-        unsplash_url = f"https://source.unsplash.com/featured/?{query}"
-        st.image(unsplash_url, width=360)
+        st.info("No car image available.")
 
     st.markdown(
         f"""
